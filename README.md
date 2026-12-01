@@ -98,7 +98,7 @@ python -m app.simulator --api http://localhost:8000 --count 50 --seed 42
 
 ## Обмен с 1С
 
-1С → сервис: `POST /integration/import1c` читает `exchange/spravochnik_avtomobiley.example.csv` (демонстрационный формат из методички 6). Сервис → файл `exchange/svodka_dlya_1c.csv`: `POST /integration/export1c`. Сервис не изменяет базу 1С напрямую. Каждая операция пишется в `integration_logs`.
+1С → сервис: `POST /integration/import1c` с телом `{}` (автомобили) или `{"kind":"drivers"}` (водители). Колонки CSV соответствуют реальным реквизитам конфигурации «Такси»; образцы лежат в `exchange/`. Сервис → файл `exchange/svodka_dlya_1c.csv`: `POST /integration/export1c`. Сервис не изменяет базу 1С напрямую. Каждая операция пишется в `integration_logs`.
 
 ## Фронтенд
 
