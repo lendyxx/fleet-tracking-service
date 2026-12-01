@@ -2,12 +2,15 @@
 import logging
 import os
 
+from dotenv import load_dotenv
+
 from app.api.app import create_app
 from app.api.deps import dev_verifier, firebase_verifier
 from app.repositories.in_memory import InMemoryRepository
 from app.settings import Settings
 
 log = logging.getLogger(__name__)
+load_dotenv()
 
 
 def build_repository():
