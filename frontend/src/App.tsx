@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import MapView from './MapView'
-import { currentEmail, exportCsv, isAuthenticated, login, logout, request } from './api'
+import { currentEmail, currentRole, exportCsv, isAuthenticated, login, logout, request } from './api'
 
 type Row = Record<string, unknown>
 
@@ -27,6 +27,37 @@ const SECTIONS: Section[] = [
 
 const REPORTS = ['mileage', 'idle', 'speed-violations', 'geozone-events', 'trips', 'paid-waiting', 'summary']
 
+const REPORT_LABELS: Record<string, string> = {
+  mileage: 'Пробег', idle: 'Простои', 'speed-violations': 'Нарушения скорости',
+  'geozone-events': 'События геозон', trips: 'Поездки',
+  'paid-waiting': 'Платное ожидание', summary: 'Сводка',
+}
+
+const LABELS: Record<string, string> = {
+  vehicle_id: 'ID автомобиля', code: 'Код 1С', name: 'Наименование',
+  plate: 'Госномер', ГосНомер: 'Госномер', VIN: 'VIN', Марка: 'Марка',
+  Модель: 'Модель', model: 'Модель', ГодВыпуска: 'Год выпуска',
+  ТипТС: 'Тип ТС', ТипТоплива: 'Тип топлива',
+  ОбъемДвигателя: 'Объём двигателя, л', Статус: 'Статус',
+  Водитель: 'Водитель', Пробег: 'Пробег, км', mileage_km: 'Пробег, км',
+  speed_kmh: 'Скорость, км/ч', actual_kmh: 'Фактическая скорость',
+  allowed_kmh: 'Разрешённая скорость', latitude: 'Широта', longitude: 'Долгота',
+  timestamp: 'Время', source: 'Источник', geozone_id: 'Геозона',
+  event: 'Событие', duration_minutes: 'Длительность, мин',
+  start_time: 'Начало', end_time: 'Конец', arrival_time: 'Прибытие',
+  paid_waiting_minutes: 'Ожидание, мин', paid_waiting_cost_rub: 'Стоимость, ₽',
+  vehicles: 'Автомобилей', gps_points: 'GPS-точек',
+  rejected_points: 'Отклонено точек', trips: 'Поездок',
+  idle_events: 'Простоев', speed_violations: 'Нарушений скорости',
+  geozone_events: 'Событий геозон', email: 'Email', role: 'Роль', uid: 'UID',
+  reason: 'Причина', received_at: 'Получено',
+}
+
+function label(key: string): string {
+  if (LABELS[key]) return LABELS[key]
+  return key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
+}
+
 const CARD_STYLE: Record<string, { icon: string; tone: string }> = {
   vehicles: { icon: '▤', tone: 'cyan' },
   gps_points: { icon: '⌁', tone: 'blue' },
@@ -52,7 +83,7 @@ function Table({ rows }: { rows: Row[] }) {
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr>{columns.map((c) => <th key={c}>{c.replace(/_/g, ' ')}</th>)}</tr></thead>
+        <thead><tr>{columns.map((c) => <th key={c}>{label(c)}</th>)}</tr></thead>
         <tbody>
           {rows.map((row, i) => (
             <tr key={i}>
@@ -65,6 +96,35 @@ function Table({ rows }: { rows: Row[] }) {
           ))}
         </tbody>
       </table>
+    </div>
+  )
+}
+
+function VehicleGrid({ rows }: { rows: Row[] }) {
+  return (
+    <div className="vehicle-grid">
+      {rows.map((v, i) => {
+        const status = String(v['Статус'] || '—')
+        return (
+          <article className="vehicle-card" key={i}>
+            <div className="vc-head">
+              <span className="vc-icon">▤</span>
+              <div><h4>{String(v['Наименование'] || v.name || v.code || 'Автомобиль')}</h4>
+                <small>{String(v.code || v.vehicle_id || '')}</small></div>
+              <span className={`pill ${/эксплуат|active/i.test(status) ? 'good' : 'neutral'}`}>{status}</span>
+            </div>
+            <div className="vc-plate">{String(v.plate || v.ГосНомер || '—')}</div>
+            <dl>
+              <div><dt>Марка / модель</dt><dd>{[v['Марка'], v['Модель'] || v.model].filter(Boolean).join(' ')}</dd></div>
+              <div><dt>Год выпуска</dt><dd>{String(v['ГодВыпуска'] || '—')}</dd></div>
+              <div><dt>VIN</dt><dd>{String(v.VIN || '—')}</dd></div>
+              <div><dt>Водитель</dt><dd>{String(v['Водитель'] || '—')}</dd></div>
+            </dl>
+            <div className="vc-foot"><span>Пробег</span>
+              <strong>{String(v['Пробег'] || v.mileage_km || '—')} км</strong></div>
+          </article>
+        )
+      })}
     </div>
   )
 }
@@ -127,6 +187,7 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [rows, setRows] = useState<Row[]>([])
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [report, setReport] = useState('mileage')
@@ -166,12 +227,26 @@ export default function App() {
     setSection('dashboard')
   }
 
+  async function importFrom1c() {
+    try {
+      const result = await request<{ created: number; updated: number }>('/integration/import1c', {
+        method: 'POST', body: JSON.stringify({}),
+      })
+      setNotice(`Импорт из 1С: добавлено ${result.created}, обновлено ${result.updated}`)
+      setError('')
+      setRefresh((n) => n + 1)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
   if (!authed) {
     return <LoginScreen email={loginEmail} password={password} error={error} busy={busy}
                         onEmail={setLoginEmail} onPassword={setPassword} onSubmit={doLogin} />
   }
 
   const initials = email.slice(0, 2).toUpperCase()
+  const role = currentRole()
 
   return (
     <div className="app">
@@ -208,6 +283,7 @@ export default function App() {
         </header>
 
         {error && <div className="error">{error}</div>}
+        {notice && <div className="notice">{notice}</div>}
         {loading && <div className="loading"><span className="spinner" /> Загрузка данных…</div>}
 
         {section === 'dashboard' && (
@@ -218,7 +294,7 @@ export default function App() {
                 return (
                   <div className={`card tone-${meta.tone}`} key={key}>
                     <div className="card-top"><span className="card-icon">{meta.icon}</span>
-                      <span className="card-label">{key.replace(/_/g, ' ')}</span></div>
+                      <span className="card-label">{label(key)}</span></div>
                     <strong>{String(value)}</strong>
                     <div className="card-line" />
                   </div>
@@ -241,7 +317,7 @@ export default function App() {
             <div className="toolbar">
               <div className="segmented">
                 {REPORTS.map((r) => (
-                  <button key={r} className={r === report ? 'selected' : ''} onClick={() => setReport(r)}>{r}</button>
+                  <button key={r} className={r === report ? 'selected' : ''} onClick={() => setReport(r)}>{REPORT_LABELS[r]}</button>
                 ))}
               </div>
               <button className="primary" onClick={async () => {
@@ -263,7 +339,18 @@ export default function App() {
           </div>
         )}
 
-        {!['dashboard', 'map', 'reports', 'simulator'].includes(section) && (
+        {section === 'vehicles' ? (
+          <div>
+            {role === 'admin' && (
+              <div className="toolbar">
+                <button className="primary" onClick={importFrom1c}>⇩ Импорт из 1С</button>
+                <span className="muted">Загрузить справочник автомобилей из CSV</span>
+              </div>
+            )}
+            {rows.length ? <VehicleGrid rows={rows} /> : !loading &&
+              <div className="empty-state"><span>▤</span><p>Автомобилей пока нет</p></div>}
+          </div>
+        ) : !['dashboard', 'map', 'reports', 'simulator', 'vehicles'].includes(section) && (
           <div className="panel"><Table rows={rows} /></div>
         )}
       </main>

@@ -10,6 +10,17 @@ export function currentEmail(): string {
   return localStorage.getItem('fleet-email') || ''
 }
 
+export function currentRole(): string {
+  if (!token) return ''
+  try {
+    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const payload = JSON.parse(atob(part + '='.repeat((4 - part.length % 4) % 4)))
+    return payload.role || ''
+  } catch {
+    return ''
+  }
+}
+
 export async function login(email: string, password: string): Promise<string> {
   const response = await fetch(API + '/auth/login', {
     method: 'POST',
