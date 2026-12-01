@@ -4,6 +4,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.deps import User
 from app.integration import onec
@@ -26,6 +27,13 @@ def create_app(repo, settings=None, verify_token=None):
         title="Сервис трекинга автопарка",
         description="GPS, геозоны, скорости, пробег, простои и поездки.",
         version="0.1.0",
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
 
     def current_user(authorization: str = Header(None), x_role: str = Header(None, alias="X-Role")):

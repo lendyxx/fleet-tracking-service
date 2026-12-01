@@ -17,7 +17,8 @@ export async function login(email: string, password: string): Promise<string> {
     body: JSON.stringify({ email, password }),
   })
   if (!response.ok) {
-    throw new Error(`Вход не удался: ${response.status}`)
+    const body = await response.json().catch(() => ({}))
+    throw new Error(body.detail || `Вход не удался: ${response.status}`)
   }
   const data = await response.json()
   token = data.id_token
