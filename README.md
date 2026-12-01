@@ -52,7 +52,17 @@ $env:RUN_FIRESTORE_TESTS=1; $env:FIRESTORE_EMULATOR_HOST='localhost:8080'
 python -m pytest -q
 ```
 
-Документация API: http://localhost:8000/docs. Без Firebase авторизация локальная: заголовок `X-Role: admin` или `X-Role: operator`.
+Документация API: http://localhost:8000/docs.
+
+## Firebase Auth
+
+1. В Firebase Console включите **Authentication → Sign-in method → Email/Password**.
+2. Скопируйте **Project settings → General → Web API Key** в `FIREBASE_WEB_API_KEY` в `.env`.
+3. Создайте пользователей через Admin SDK и назначьте custom claim `role` (`admin` или `operator`). Без claim пользователь считается оператором.
+4. Войдите через форму на фронтенде или `POST /auth/login`. API проверяет Firebase ID-токен в заголовке `Authorization: Bearer ...`; права проверяются на сервере.
+
+Приложение использует сервисный ключ из `GOOGLE_APPLICATION_CREDENTIALS` и Firestore проекта `FIREBASE_PROJECT_ID`.
+
 
 ## Структура
 
