@@ -54,6 +54,19 @@ python -m pytest -q
 
 Документация API: http://localhost:8000/docs.
 
+## Проверки вместо GitLab CI
+
+Pipeline на gitlab.com не запускается, пока не пройдена верификация аккаунта GitLab (shared runners недоступны). Это ограничение учётной записи, а не ошибка проекта. Согласно методичке 7, те же проверки запускаются локально и являются доказательством работоспособности:
+
+```
+python -m flake8 app tests --max-line-length=120
+python -m pytest -q
+docker compose build
+docker compose run --rm --no-deps api python -m pytest -q
+```
+
+Файл `.gitlab-ci.yml` оставлен: после верификации аккаунта pipeline запустится без изменений.
+
 ## Firebase Auth
 
 1. В Firebase Console включите **Authentication → Sign-in method → Email/Password**.
