@@ -8,9 +8,15 @@ from app.services import reports
 
 DELIMITER = ";"
 ENCODING = "utf-8-sig"
-# Формат взят из методички 6 (Код;Наименование;...) как образец.
-# До реальной выгрузки из 1С он считается демонстрационным, см. docs/decisions.md.
-REQUIRED_COLUMNS = ("Код", "Наименование")
+# Колонки соответствуют реальным реквизитам конфигурации «Такси»:
+# Справочник.Автомобили и Справочник.Водители (снимок дерева конфигурации 01.12.2026).
+VEHICLE_COLUMNS = (
+    "Код", "Наименование", "ГосНомер", "VIN", "Марка", "Модель", "ГодВыпуска",
+    "ТипТС", "ТипТоплива", "ОбъемДвигателя", "Статус", "Водитель", "Пробег",
+)
+DRIVER_COLUMNS = (
+    "Код", "ФИО", "Телефон", "НомерПрав", "КатегорияПрав", "ДатаПриема", "Активен",
+)
 
 
 def _journal(repo, direction, file_name, stats, errors, started):
@@ -35,7 +41,7 @@ def import_vehicles(repo, path):
 
     with path.open(newline="", encoding=ENCODING) as handle:
         reader = csv.DictReader(handle, delimiter=DELIMITER)
-        missing = [c for c in REQUIRED_COLUMNS if c not in (reader.fieldnames or [])]
+        missing = [c for c in ("Код", "Наименование") if c not in (reader.fieldnames or [])]
         if missing:
             errors.append("Нет колонок: %s" % ", ".join(missing))
         else:
@@ -46,14 +52,43 @@ def import_vehicles(repo, path):
                     errors.append("Пустой код в строке %s" % stats["processed"])
                     continue
                 exists = repo.get("vehicles", code) is not None
-                repo.add("vehicles", code, {
-                    "vehicle_id": code,
-                    "code": code,
-                    "name": (row.get("Наименование") or "").strip(),
-                    "plate": (row.get("ГосНомер") or "").strip(),
-                    "model": (row.get("Модель") or "").strip(),
-                    "source": "1c",
-                })
+                item = {"vehicle_id": code, "code": code, "source": "1c"}
+                for column in VEHICLE_COLUMNS[1:]:
+                    item[column] = (row.get(column) or "").strip()
+                item["name"] = item["Наименование"]
+                item["plate"] = item["ГосНомер"]
+                item["model"] = item["Модель"]
+                repo.add("vehicles", code, item)
+                stats["updated" if exists else "created"] += 1
+
+    _journal(repo, "import", path.name, stats, errors, started)
+    return {**stats, "errors": errors}
+
+
+def import_drivers(repo, path):
+    """Загрузка справочника Водители по коду 1С."""
+    path = Path(path)
+    started = datetime.now(timezone.utc)
+    stats = {"processed": 0, "created": 0, "updated": 0}
+    errors = []
+
+    with path.open(newline="", encoding=ENCODING) as handle:
+        reader = csv.DictReader(handle, delimiter=DELIMITER)
+        missing = [c for c in ("Код", "ФИО") if c not in (reader.fieldnames or [])]
+        if missing:
+            errors.append("Нет колонок: %s" % ", ".join(missing))
+        else:
+            for row in reader:
+                stats["processed"] += 1
+                code = (row.get("Код") or "").strip()
+                if not code:
+                    errors.append("Пустой код в строке %s" % stats["processed"])
+                    continue
+                exists = repo.get("drivers", code) is not None
+                item = {"driver_id": code, "code": code, "source": "1c"}
+                for column in DRIVER_COLUMNS[1:]:
+                    item[column] = (row.get(column) or "").strip()
+                repo.add("drivers", code, item)
                 stats["updated" if exists else "created"] += 1
 
     _journal(repo, "import", path.name, stats, errors, started)

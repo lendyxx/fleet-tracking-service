@@ -7,7 +7,8 @@
 | Коллекция | Ключ | Основные поля |
 |---|---|---|
 | `users` | `uid` Firebase Auth | `email`, `role` (`admin` / `operator`), `display_name`, `active` |
-| `vehicles` | `vehicle_id` | `code` (естественный ключ из 1С), `plate`, `model`, `active` |
+| `vehicles` | `vehicle_id` | `code` (ключ из 1С), `Наименование`, `ГосНомер`, `VIN`, `Марка`, `Модель`, `ГодВыпуска`, `ТипТС`, `ТипТоплива`, `ОбъемДвигателя`, `Статус`, `Водитель`, `Пробег`, `source` |
+| `drivers` | `driver_id` | `code` (ключ из 1С), `ФИО`, `Телефон`, `НомерПрав`, `КатегорияПрав`, `ДатаПриема`, `Активен`, `source` |
 | `geozones` | `geozone_id` | `name`, `type` (`circle` / `polygon`), `center`, `radius_m`, `vertices`, `speed_limit_kmh`, `forbidden` |
 | `gps_points` | авто-ID | `vehicle_id`, `latitude`, `longitude`, `speed_kmh`, `timestamp`, `source` (`device` / `simulator`), `trip_id` |
 | `rejected_gps_points` | авто-ID | те же поля + `reason`, `received_at` |

@@ -51,3 +51,10 @@ def test_import_endpoint_uses_example_file():
     client = TestClient(create_app(InMemoryRepository(), verify_token=dev_verifier))
     response = client.post("/integration/import1c", json={}, headers={"X-Role": "admin"})
     assert response.status_code == 200 and response.json()["created"] == 2
+
+
+def test_import_drivers_endpoint():
+    client = TestClient(create_app(InMemoryRepository(), verify_token=dev_verifier))
+    response = client.post("/integration/import1c", json={"kind": "drivers"},
+                           headers={"X-Role": "admin"})
+    assert response.status_code == 200 and response.json()["created"] == 2

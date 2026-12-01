@@ -202,11 +202,18 @@ def create_app(repo, settings=None, verify_token=None):
     @app.post("/integration/import1c")
     def import_from_1c(body: dict = None, user: User = Depends(current_user)):
         require(user, "admin")
-        name = (body or {}).get("file", "spravochnik_avtomobiley.example.csv")
+        body = body or {}
+        kind = body.get("kind", "vehicles")
+        if kind not in ("vehicles", "drivers"):
+            raise HTTPException(status_code=422, detail="Неизвестный вид справочника")
+        default_file = ("spravochnik_avtomobiley.example.csv" if kind == "vehicles"
+                        else "spravochnik_voditeley.example.csv")
+        name = body.get("file", default_file)
         path = (EXCHANGE_DIR / name).resolve()
         if path.parent != EXCHANGE_DIR.resolve() or not path.is_file():
             raise HTTPException(status_code=404, detail="Файл обмена не найден")
-        return onec.import_vehicles(repo, path)
+        importer = onec.import_vehicles if kind == "vehicles" else onec.import_drivers
+        return importer(repo, path)
 
     @app.post("/integration/export1c")
     def export_to_1c(user: User = Depends(current_user)):
