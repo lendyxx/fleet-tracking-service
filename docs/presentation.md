@@ -1,5 +1,19 @@
 # Материалы к защите
 
+Репозиторий: https://gitlab.com/n.gurov123/fleet-tracking-service.git (Private, добавлен преподаватель).
+
+## Проверка чистого клона (выполнена)
+
+```
+git clone https://gitlab.com/n.gurov123/fleet-tracking-service.git check
+cd check
+copy ..\fleet_tracking_service\.env .env
+python -m pytest -q        # 47 passed, 1 skipped
+docker compose up --build -d
+docker compose run --rm --no-deps api python -m pytest -q
+docker compose down
+```
+
 ## Демонстрация (5–7 минут)
 
 1. **Архитектура.** Показать `docs/architecture.mmd`: источник GPS → проверка → правила → Firestore → отчёты; отдельно симулятор, frontend и файловый обмен с 1С.
