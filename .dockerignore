@@ -1,0 +1,10 @@
+.env
+.git
+.gitlab
+.vscode
+__pycache__
+.pytest_cache
+.venv
+service-account*.json
+exchange/svodka_dlya_1c.csv
+frontend/node_modules

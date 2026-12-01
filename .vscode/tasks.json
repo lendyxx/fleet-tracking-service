@@ -1,0 +1,37 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Запустить API",
+      "type": "shell",
+      "command": "python -m uvicorn app.main:app --reload",
+      "problemMatcher": []
+    },
+    {
+      "label": "Запустить тесты",
+      "type": "shell",
+      "command": "python -m pytest -v",
+      "problemMatcher": []
+    },
+    {
+      "label": "Запустить стенд Docker",
+      "type": "shell",
+      "command": "docker compose up --build -d",
+      "options": { "env": { "PATH": "${env:PATH};${env:LOCALAPPDATA}\\Programs\\DockerDesktop\\resources\\bin" } },
+      "problemMatcher": []
+    },
+    {
+      "label": "GPS-симулятор",
+      "type": "shell",
+      "command": "python -m app.simulator --api http://localhost:8000 --count 50 --seed 42",
+      "problemMatcher": []
+    },
+    {
+      "label": "Тесты в контейнере",
+      "type": "shell",
+      "command": "docker compose run --rm --no-deps api python -m pytest -q",
+      "options": { "env": { "PATH": "${env:PATH};${env:LOCALAPPDATA}\\Programs\\DockerDesktop\\resources\\bin" } },
+      "problemMatcher": []
+    }
+  ]
+}

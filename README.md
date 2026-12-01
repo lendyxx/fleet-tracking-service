@@ -1,0 +1,88 @@
+# Сервис трекинга автопарка
+
+**Тема:** Разработка сервиса трекинга автопарка с валидацией геозон, скоростей и расчётом пробега/простоев.
+
+REST API на Python/FastAPI с хранилищем Firebase Firestore. Источник GPS-данных — встроенный симулятор. Обмен с 1С идёт файлами CSV.
+
+> Реализованы валидация GPS, правила геозон/скорости/пробега/простоев, поездки с платным ожиданием, отчёты, симулятор, API с ролями, фронтенд и файловый обмен с 1С. Точный формат выгрузки 1С и Firebase-аккаунт предоставляются отдельно.
+
+## Слои
+
+1. Вход: GPS-симулятор (`app/simulator.py`).
+2. Проверка: обязательные поля, диапазоны, время, существование машины (`app/validation.py`).
+3. Расчёт и правила: пробег, поездки, простои, скорость, геозоны (`app/services/`, `app/rules/`).
+4. Хранение: Firebase Firestore (`app/repositories/`).
+5. REST API и права: `admin` / `operator`, проверка на сервере (`app/api/`).
+6. Отчёты: пробег, простои, нарушения, геозоны, платное ожидание.
+7. Тесты: pytest (`tests/`).
+
+Детали: [архитектура](docs/architecture.mmd), [схема Firestore](docs/firestore_schema.md), [решения и параметры](docs/decisions.md).
+
+## Подготовка
+
+```
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+```
+
+Для локальной работы без Firebase тесты используют репозиторий в памяти. Для работы с Firestore задайте `GOOGLE_APPLICATION_CREDENTIALS` или `FIRESTORE_EMULATOR_HOST`.
+
+## Запуск и проверка
+
+```
+python -m uvicorn app.main:app --reload
+python -m pytest -v
+python -m flake8 app tests --max-line-length=120
+```
+
+Docker (одна команда, локальный режим без Firebase):
+
+```
+docker compose up --build -d
+docker compose run --rm --no-deps api python -m pytest -q
+docker compose down
+```
+
+Для работы с Firestore: в `.env` задайте `FIRESTORE_EMULATOR_HOST=firestore:8080` и запустите `docker compose --profile firebase up --build`. Образ эмулятора тяжёлый — нужно несколько ГБ свободного места на диске. Интеграционный тест репозитория включается так:
+
+```
+$env:RUN_FIRESTORE_TESTS=1; $env:FIRESTORE_EMULATOR_HOST='localhost:8080'
+python -m pytest -q
+```
+
+Документация API: http://localhost:8000/docs. Без Firebase авторизация локальная: заголовок `X-Role: admin` или `X-Role: operator`.
+
+## Структура
+
+| Путь | Назначение |
+|---|---|
+| `app/` | код приложения; правила проверки не обращаются к БД |
+| `tests/` | автотесты ядра, адаптеров и интеграции |
+| `docs/` | архитектура, схема БД, принятые решения |
+| `exchange/` | образцы файлов обмена с 1С (формат: CSV, `;`, UTF-8) |
+| `.gitlab/` | шаблоны задач и merge request |
+| `.vscode/` | задачи запуска API и тестов |
+
+## Симулятор и отчёты
+
+```
+python -m app.simulator --api http://localhost:8000 --count 50 --seed 42
+```
+
+Точки помечаются `source="simulator"`; в наборе есть заведомо некорректные точки, которые API отклоняет с причиной. Отчёты доступны через `/reports/summary`, `/reports/mileage`, `/reports/idle`, `/reports/speed-violations`, `/reports/geozone-events`, `/reports/trips`, `/reports/paid-waiting`. Экспорт: `/reports/export?report=mileage` (CSV, `;`, UTF-8 с BOM).
+
+## Обмен с 1С
+
+1С → сервис: `POST /integration/import1c` читает `exchange/spravochnik_avtomobiley.example.csv` (демонстрационный формат из методички 6). Сервис → файл `exchange/svodka_dlya_1c.csv`: `POST /integration/export1c`. Сервис не изменяет базу 1С напрямую. Каждая операция пишется в `integration_logs`.
+
+## Фронтенд
+
+```
+cd frontend
+npm install
+npm run dev
+```
+
+Откройте http://localhost:5173. Для работы с удалённым API задайте `VITE_API_URL`. Интерфейс использует те же роли через заголовок `X-Role` (локальный режим без Firebase).

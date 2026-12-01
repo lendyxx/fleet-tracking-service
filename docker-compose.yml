@@ -1,0 +1,22 @@
+services:
+  api:
+    build: .
+    environment:
+      # По умолчанию локальный режим без Firebase. Для Firestore задайте
+      # FIRESTORE_EMULATOR_HOST=firestore:8080 в .env и включите профиль firebase.
+      FIRESTORE_EMULATOR_HOST: ${FIRESTORE_EMULATOR_HOST:-}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-fleet-tracking}
+      SPEED_LIMIT_KMH: ${SPEED_LIMIT_KMH:-60}
+      IDLE_THRESHOLD_MINUTES: ${IDLE_THRESHOLD_MINUTES:-10}
+      PAID_WAITING_TARIFF_RUB_PER_MINUTE: ${PAID_WAITING_TARIFF_RUB_PER_MINUTE:-10}
+    ports:
+      - "8000:8000"
+
+  firestore:
+    profiles: ["firebase"]
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    command: gcloud beta emulators firestore start --host-port=0.0.0.0:8080
+    environment:
+      CLOUDSDK_CORE_PROJECT: ${FIREBASE_PROJECT_ID:-fleet-tracking}
+    ports:
+      - "8080:8080"

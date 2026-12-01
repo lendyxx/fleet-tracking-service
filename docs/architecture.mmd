@@ -1,0 +1,24 @@
+flowchart LR
+    SIM[GPS-симулятор: координаты, скорость, время] -->|REST POST /gps/points| API
+    CLIENT[Клиент: администратор / оператор] <-->|REST API| API[FastAPI: проверка ролей на сервере]
+    ONEC[1С: Такси] -->|CSV справочника| IMP[Импорт 1С]
+    IMP --> API
+    API --> VAL[Валидация GPS-точек]
+    VAL -->|валидные данные| RULES[Расчёты и правила]
+    VAL -->|причина отказа| REJ[rejected_gps_points]
+    RULES --> TRIP[Поездки, пробег, платное ожидание]
+    RULES --> IDLE[Простои]
+    RULES --> SPEED[Нарушения скорости]
+    RULES --> GEO[События геозон]
+    TRIP --> FB[(Firebase Firestore)]
+    IDLE --> FB
+    SPEED --> FB
+    GEO --> FB
+    REJ --> FB
+    API <--> FB
+    FB --> REP[Отчёты за период]
+    REP -->|CSV сводки| EX[exchange/*.csv]
+    FB --> UI[Frontend: React + TS + Leaflet]
+    UI -->|REST API| API
+    TEST[Автотесты pytest] -. проверяют .-> VAL
+    TEST -. проверяют .-> RULES
