@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import MapView from './MapView'
-import { currentEmail, currentRole, exportCsv, isAuthenticated, login, logout, request } from './api'
+import { currentEmail, currentRole, demoLogin, exportCsv, isAuthenticated, login, logout, request } from './api'
 
 type Row = Record<string, unknown>
 
@@ -254,9 +254,10 @@ type LoginProps = {
   onEmail: (v: string) => void
   onPassword: (v: string) => void
   onSubmit: () => void
+  onDemo: (role: 'admin' | 'operator') => void
 }
 
-function LoginScreen({ email, password, error, busy, onEmail, onPassword, onSubmit }: LoginProps) {
+function LoginScreen({ email, password, error, busy, onEmail, onPassword, onSubmit, onDemo }: LoginProps) {
   return (
     <div className="auth-page">
       <div className="auth-visual">
@@ -289,6 +290,11 @@ function LoginScreen({ email, password, error, busy, onEmail, onPassword, onSubm
             {busy ? 'Проверка…' : 'Войти'} <span>→</span>
           </button>
           <div className="auth-note">Доступ к разделам открывается после авторизации</div>
+          <div className="demo-login">
+            <span>Нет Firebase? Демо-режим:</span>
+            <button type="button" className="ghost" onClick={() => onDemo('admin')}>Администратор</button>
+            <button type="button" className="ghost" onClick={() => onDemo('operator')}>Оператор</button>
+          </div>
         </form>
       </div>
     </div>
@@ -365,7 +371,8 @@ export default function App() {
 
   if (!authed) {
     return <LoginScreen email={loginEmail} password={password} error={error} busy={busy}
-                        onEmail={setLoginEmail} onPassword={setPassword} onSubmit={doLogin} />
+                        onEmail={setLoginEmail} onPassword={setPassword} onSubmit={doLogin}
+                        onDemo={(r) => { demoLogin(r); setEmail(`demo-${r}@local`); setAuthed(true) }} />
   }
 
   const initials = email.slice(0, 2).toUpperCase()

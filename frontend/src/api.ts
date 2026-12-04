@@ -45,6 +45,11 @@ export async function login(email: string, password: string): Promise<string> {
   return data.email
 }
 
+export function demoLogin(role: 'admin' | 'operator'): void {
+  storeSession(role, '')
+  localStorage.setItem('fleet-email', `demo-${role}@local`)
+}
+
 export async function refreshSession(): Promise<boolean> {
   if (!refreshToken) return false
   try {

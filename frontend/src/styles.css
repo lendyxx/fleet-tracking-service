@@ -97,6 +97,8 @@ code, pre { font-family: "Cascadia Code", Consolas, monospace; }
 }
 .auth-form input:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34,211,238,.12); }
 .auth-note { margin-top: 20px; text-align: center; color: #5b6f82; font-size: 11px; }
+.demo-login { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.demo-login span { color: #5b6f82; font-size: 11px; width: 100%; }
 
 /* ---------- Основной макет ---------- */
 .app { display: flex; min-height: 100vh; background: var(--bg); }

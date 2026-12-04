@@ -67,6 +67,20 @@ docker compose run --rm --no-deps api python -m pytest -q
 
 Файл `.gitlab-ci.yml` оставлен: после верификации аккаунта pipeline запустится без изменений.
 
+## Демонстрация на другом компьютере
+
+Нужны: Python 3.10+, Node.js 18+, интернет для установки зависимостей.
+
+**Полный режим (Firebase, как у автора):**
+1. Склонируйте репозиторий: `git clone https://gitlab.com/n.gurov123/fleet-tracking-service.git`.
+2. Скопируйте сервисный ключ Firebase в корень проекта под именем `service-account.json` (он не лежит в Git).
+3. Запустите `start_demo.bat` — он создаст `.venv`, поставит зависимости, сделает `.env` из `.env.example`, поднимет API и фронтенд.
+4. Откройте http://localhost:5173 и войдите как `<логин> / [удалено]` или `<логин> / [удалено]`.
+
+**Демо без Firebase и интернета:** не кладите `service-account.json` и удалите строку `GOOGLE_APPLICATION_CREDENTIALS` из `.env`. На экране входа нажмите «Администратор» или «Оператор» в блоке «Демо-режим». Данные будут в памяти процесса и сбросятся после перезапуска.
+
+**Проверка без UI:** `python -m pytest -q`, `python -m flake8 app tests --max-line-length=120`, `docker compose run --rm --no-deps api python -m pytest -q`.
+
 ## Firebase Auth
 
 1. В Firebase Console включите **Authentication → Sign-in method → Email/Password**.
