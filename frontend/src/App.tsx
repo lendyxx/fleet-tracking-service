@@ -444,8 +444,11 @@ export default function App() {
                 ))}
               </div>
               <button className="primary" onClick={async () => {
-                try { setReportRows(await request<Row[]>(`/reports/${report}`)); setError('') }
-                catch (e) { setError((e as Error).message) }
+                try {
+                  const data = await request<Row[] | Row>(`/reports/${report}`)
+                  setReportRows(Array.isArray(data) ? data : [data])
+                  setError('')
+                } catch (e) { setError((e as Error).message) }
               }}>Сформировать</button>
               <button className="ghost" onClick={() => exportCsv(report).catch((e) => setError(e.message))}>⇩ Скачать CSV</button>
             </div>
