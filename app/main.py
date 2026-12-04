@@ -28,4 +28,11 @@ def build_verifier():
     return dev_verifier
 
 
-app = create_app(build_repository(), Settings.from_env(), build_verifier())
+def build_user_admin():
+    if os.getenv("GOOGLE_APPLICATION_CREDENTIALS"):
+        from app.services.admin import FirebaseUserAdmin
+        return FirebaseUserAdmin()
+    return None
+
+
+app = create_app(build_repository(), Settings.from_env(), build_verifier(), build_user_admin())

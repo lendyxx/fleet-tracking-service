@@ -67,6 +67,13 @@ def geozone_events_report(repo, vehicle_id=None, geozone_id=None,
             and _in_period(row["timestamp"], start, end)]
 
 
+def forbidden_visits_report(repo, vehicle_id=None, geozone_id=None,
+                            start=None, end=None, **kwargs):
+    return [row for row in geozone_events_report(
+        repo, vehicle_id, geozone_id, start, end
+    ) if row.get("event") == "forbidden_visit"]
+
+
 def trips_report(repo, vehicle_id=None, start=None, end=None, **kwargs):
     vehicle_id, start, end = _filters(vehicle_id, start, end)
     return [row for row in repo.list("trips")
@@ -100,6 +107,7 @@ REPORTS = {
     "idle": idle_report,
     "speed-violations": speed_violations_report,
     "geozone-events": geozone_events_report,
+    "forbidden-visits": forbidden_visits_report,
     "trips": trips_report,
     "paid-waiting": paid_waiting_report,
     "summary": fleet_summary,

@@ -21,3 +21,6 @@ class InMemoryRepository:
         if item is None:
             raise KeyError("%s/%s" % (collection, doc_id))
         item.update(deepcopy(changes))
+
+    def delete(self, collection, doc_id):
+        self.data.get(collection, {}).pop(doc_id, None)

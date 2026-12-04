@@ -32,3 +32,6 @@ class FirebaseRepository:
 
     def update(self, collection, doc_id, changes):
         self.db.collection(collection).document(doc_id).update(dict(changes))
+
+    def delete(self, collection, doc_id):
+        self.db.collection(collection).document(doc_id).delete()

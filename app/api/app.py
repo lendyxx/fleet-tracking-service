@@ -10,7 +10,8 @@ from app.api.deps import User
 from app.integration import onec
 from app.domain import InvalidGpsPoint
 from app.rules.mileage import mileage_for_period, mileage_km
-from app.services import gps, reports, trips
+from app.services import gps, reports, settings_service, trips
+from app.services.admin import InMemoryUserAdmin
 from app.settings import Settings
 from app.validation import parse_timestamp
 
@@ -18,8 +19,12 @@ from app.validation import parse_timestamp
 EXCHANGE_DIR = Path(__file__).resolve().parents[2] / "exchange"
 
 
-def create_app(repo, settings=None, verify_token=None):
+def create_app(repo, settings=None, verify_token=None, user_admin=None):
     settings = settings or Settings()
+    user_admin = user_admin or InMemoryUserAdmin([
+        {"uid": "dev-admin", "email": "<логин>", "role": "admin"},
+        {"uid": "dev-operator", "email": "<логин>", "role": "operator"},
+    ])
     if verify_token is None:
         raise ValueError("Не задана проверка токена")
 
@@ -88,6 +93,22 @@ def create_app(repo, settings=None, verify_token=None):
         repo.add("vehicles", vehicle_id, body)
         return repo.get("vehicles", vehicle_id)
 
+    @app.put("/vehicles/{vehicle_id}")
+    def update_vehicle(vehicle_id: str, body: dict, user: User = Depends(current_user)):
+        require(user, "admin")
+        if repo.get("vehicles", vehicle_id) is None:
+            raise HTTPException(status_code=404, detail="Автомобиль не найден")
+        repo.add("vehicles", vehicle_id, {**body, "vehicle_id": vehicle_id})
+        return repo.get("vehicles", vehicle_id)
+
+    @app.delete("/vehicles/{vehicle_id}", status_code=204)
+    def delete_vehicle(vehicle_id: str, user: User = Depends(current_user)):
+        require(user, "admin")
+        if repo.get("vehicles", vehicle_id) is None:
+            raise HTTPException(status_code=404, detail="Автомобиль не найден")
+        repo.delete("vehicles", vehicle_id)
+        return None
+
     @app.get("/geozones")
     def list_geozones(user: User = Depends(current_user)):
         require(user, "admin", "operator")
@@ -102,11 +123,27 @@ def create_app(repo, settings=None, verify_token=None):
         repo.add("geozones", zone_id, body)
         return repo.get("geozones", zone_id)
 
+    @app.put("/geozones/{zone_id}")
+    def update_geozone(zone_id: str, body: dict, user: User = Depends(current_user)):
+        require(user, "admin")
+        if repo.get("geozones", zone_id) is None:
+            raise HTTPException(status_code=404, detail="Геозона не найдена")
+        repo.add("geozones", zone_id, {**body, "geozone_id": zone_id})
+        return repo.get("geozones", zone_id)
+
+    @app.delete("/geozones/{zone_id}", status_code=204)
+    def delete_geozone(zone_id: str, user: User = Depends(current_user)):
+        require(user, "admin")
+        if repo.get("geozones", zone_id) is None:
+            raise HTTPException(status_code=404, detail="Геозона не найдена")
+        repo.delete("geozones", zone_id)
+        return None
+
     @app.post("/gps/points", status_code=201)
     def post_gps_point(body: dict, user: User = Depends(current_user)):
         require(user, "admin", "operator")
         try:
-            return gps.ingest(repo, settings, body)
+            return gps.ingest(repo, settings_service.effective_settings(repo, settings), body)
         except InvalidGpsPoint as error:
             raise HTTPException(status_code=422, detail=str(error))
 
@@ -138,7 +175,7 @@ def create_app(repo, settings=None, verify_token=None):
     def finish_trip(trip_id: str, user: User = Depends(current_user)):
         require(user, "admin", "operator")
         try:
-            return trips.finish_trip(repo, settings, trip_id)
+            return trips.finish_trip(repo, settings_service.effective_settings(repo, settings), trip_id)
         except InvalidGpsPoint as error:
             raise HTTPException(status_code=422, detail=str(error))
 
@@ -196,6 +233,15 @@ def create_app(repo, settings=None, verify_token=None):
             repo, **report_params(vehicle_id, geozone_id, start, end)
         )
 
+    @app.get("/reports/forbidden-visits")
+    def report_forbidden(vehicle_id: str = None, geozone_id: str = None,
+                         start: str = None, end: str = None,
+                         user: User = Depends(current_user)):
+        require(user, "admin", "operator")
+        return reports.forbidden_visits_report(
+            repo, **report_params(vehicle_id, geozone_id, start, end)
+        )
+
     @app.get("/reports/trips")
     def report_trips(vehicle_id: str = None, start: str = None, end: str = None,
                      user: User = Depends(current_user)):
@@ -244,5 +290,51 @@ def create_app(repo, settings=None, verify_token=None):
             media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": 'attachment; filename="%s.csv"' % report},
         )
+
+    @app.get("/settings")
+    def get_settings(user: User = Depends(current_user)):
+        require(user, "admin", "operator")
+        return settings_service.public_settings(repo, settings)
+
+    @app.put("/settings")
+    def put_settings(body: dict, user: User = Depends(current_user)):
+        require(user, "admin")
+        return settings_service.save_settings(repo, body)
+
+    @app.get("/users")
+    def list_users(user: User = Depends(current_user)):
+        require(user, "admin")
+        return user_admin.list()
+
+    @app.post("/users", status_code=201)
+    def create_user(body: dict, user: User = Depends(current_user)):
+        require(user, "admin")
+        if not body.get("email") or not body.get("password"):
+            raise HTTPException(status_code=422, detail="Нужны email и пароль")
+        if body.get("role") not in ("admin", "operator"):
+            raise HTTPException(status_code=422, detail="Некорректная роль")
+        try:
+            return user_admin.create(body["email"], body["password"], body["role"])
+        except Exception as error:
+            raise HTTPException(status_code=400, detail=str(error))
+
+    @app.put("/users/{uid}")
+    def update_user(uid: str, body: dict, user: User = Depends(current_user)):
+        require(user, "admin")
+        if body.get("role") not in ("admin", "operator"):
+            raise HTTPException(status_code=422, detail="Некорректная роль")
+        try:
+            return user_admin.set_role(uid, body["role"])
+        except Exception as error:
+            raise HTTPException(status_code=404, detail=str(error))
+
+    @app.delete("/users/{uid}", status_code=204)
+    def delete_user(uid: str, user: User = Depends(current_user)):
+        require(user, "admin")
+        try:
+            user_admin.delete(uid)
+        except Exception as error:
+            raise HTTPException(status_code=404, detail=str(error))
+        return None
 
     return app

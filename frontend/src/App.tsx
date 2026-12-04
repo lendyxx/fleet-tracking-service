@@ -20,16 +20,19 @@ const SECTIONS: Section[] = [
   { id: 'points', label: 'GPS-история', icon: '⌁', path: '/gps/points', hint: 'Последние принятые координаты' },
   { id: 'trips', label: 'Поездки', icon: '⇄', path: '/reports/trips', hint: 'Начало, прибытие, завершение' },
   { id: 'violations', label: 'Нарушения', icon: '⚠', path: '/reports/speed-violations', hint: 'Превышения скорости по точкам' },
+  { id: 'forbidden', label: 'Запрещённые зоны', icon: '⛔', path: '/reports/forbidden-visits', hint: 'Фиксация въезда на запрещённую территорию' },
   { id: 'idle', label: 'Простои', icon: '⏸', path: '/reports/idle', hint: 'Остановки дольше настроенного порога' },
   { id: 'reports', label: 'Отчёты', icon: '▦', path: '', hint: 'Агрегаты и экспорт в CSV' },
   { id: 'simulator', label: 'Симулятор', icon: '⚙', path: '', hint: 'Генерация тестовых GPS-точек' },
+  { id: 'users', label: 'Пользователи', icon: '☻', path: '', hint: 'Учётные записи и роли' },
+  { id: 'settings', label: 'Настройки', icon: '⌘', path: '', hint: 'Лимиты, пороги и тарифы системы' },
 ]
 
-const REPORTS = ['mileage', 'idle', 'speed-violations', 'geozone-events', 'trips', 'paid-waiting', 'summary']
+const REPORTS = ['mileage', 'idle', 'speed-violations', 'geozone-events', 'forbidden-visits', 'trips', 'paid-waiting', 'summary']
 
 const REPORT_LABELS: Record<string, string> = {
   mileage: 'Пробег', idle: 'Простои', 'speed-violations': 'Нарушения скорости',
-  'geozone-events': 'События геозон', trips: 'Поездки',
+  'geozone-events': 'События геозон', 'forbidden-visits': 'Запрещённые зоны', trips: 'Поездки',
   'paid-waiting': 'Платное ожидание', summary: 'Сводка',
 }
 
@@ -51,6 +54,16 @@ const LABELS: Record<string, string> = {
   idle_events: 'Простоев', speed_violations: 'Нарушений скорости',
   geozone_events: 'Событий геозон', email: 'Email', role: 'Роль', uid: 'UID',
   reason: 'Причина', received_at: 'Получено',
+  speed_limit_kmh: 'Лимит скорости, км/ч',
+  max_plausible_speed_kmh: 'Макс. достоверная скорость, км/ч',
+  max_future_timestamp_minutes: 'Допуск будущего времени, мин',
+  idle_threshold_minutes: 'Порог простоя, мин',
+  idle_speed_kmh: 'Скорость простоя, км/ч',
+  idle_radius_meters: 'Радиус простоя, м',
+  paid_waiting_tariff_rub_per_minute: 'Тариф ожидания, ₽/мин',
+  paid_waiting_rounding: 'Округление ожидания',
+  simulator_interval_seconds: 'Интервал симулятора, с',
+  forbidden: 'Запрещённая', forbidden_visit: 'Запрещённая зона',
 }
 
 function label(key: string): string {
@@ -125,6 +138,110 @@ function VehicleGrid({ rows }: { rows: Row[] }) {
           </article>
         )
       })}
+    </div>
+  )
+}
+
+function UsersPanel({ canEdit, onError }: { canEdit: boolean; onError: (m: string) => void }) {
+  const [rows, setRows] = useState<Row[]>([])
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [role, setRole] = useState('operator')
+  const [msg, setMsg] = useState('')
+
+  function load() {
+    request<Row[]>('/users').then(setRows).catch((e: Error) => onError(e.message))
+  }
+  useEffect(load, [])
+
+  async function create() {
+    try {
+      await request('/users', { method: 'POST', body: JSON.stringify({ email, password, role }) })
+      setEmail(''); setPassword(''); setMsg('Пользователь создан'); load()
+    } catch (e) { onError((e as Error).message) }
+  }
+  async function change(row: Row, next: string) {
+    try {
+      await request(`/users/${row.uid}`, { method: 'PUT', body: JSON.stringify({ role: next }) })
+      load()
+    } catch (e) { onError((e as Error).message) }
+  }
+  async function remove(row: Row) {
+    try {
+      await request(`/users/${row.uid}`, { method: 'DELETE' })
+      load()
+    } catch (e) { onError((e as Error).message) }
+  }
+
+  return (
+    <div className="panel">
+      <div className="panel-head"><h3>Пользователи</h3><span className="badge">Firebase Auth</span></div>
+      {canEdit && (
+        <div className="toolbar">
+          <input placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input type="password" placeholder="Пароль" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <select value={role} onChange={(e) => setRole(e.target.value)}>
+            <option value="operator">Оператор</option><option value="admin">Администратор</option>
+          </select>
+          <button className="primary" onClick={create}>Добавить</button>
+        </div>
+      )}
+      {msg && <div className="notice">{msg}</div>}
+      <Table rows={rows.map((u) => ({
+        ...u,
+        role: canEdit ? String(u.role) : String(u.role),
+      }))} />
+      {canEdit && rows.length > 0 && (
+        <div className="user-actions">
+          {rows.map((u) => (
+            <div key={String(u.uid)}>
+              <span>{String(u.email)}</span>
+              <select value={String(u.role)} onChange={(e) => change(u, e.target.value)}>
+                <option value="operator">Оператор</option><option value="admin">Администратор</option>
+              </select>
+              <button className="ghost" onClick={() => remove(u)}>Удалить</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SettingsPanel({ canEdit, onError }: { canEdit: boolean; onError: (m: string) => void }) {
+  const [values, setValues] = useState<Row>({})
+  const [msg, setMsg] = useState('')
+
+  useEffect(() => {
+    request<Row>('/settings').then(setValues).catch((e: Error) => onError(e.message))
+  }, [])
+
+  async function save() {
+    try {
+      const payload: Row = {}
+      Object.keys(values).forEach((k) => {
+        const v = values[k]
+        payload[k] = typeof v === 'number' ? v : Number(v)
+      })
+      const result = await request<Row>('/settings', { method: 'PUT', body: JSON.stringify(payload) })
+      setValues(result)
+      setMsg('Настройки сохранены')
+    } catch (e) { onError((e as Error).message) }
+  }
+
+  return (
+    <div className="panel">
+      <div className="panel-head"><h3>Настройки системы</h3><span className="badge">settings/runtime</span></div>
+      <div className="settings-grid">
+        {Object.entries(values).map(([key, value]) => (
+          <label key={key}>{label(key)}
+            <input value={String(value)} disabled={!canEdit}
+                   onChange={(e) => setValues({ ...values, [key]: e.target.value })} />
+          </label>
+        ))}
+      </div>
+      {msg && <div className="notice">{msg}</div>}
+      {canEdit && <div className="toolbar"><button className="primary" onClick={save}>Сохранить</button></div>}
     </div>
   )
 }
@@ -339,6 +456,10 @@ export default function App() {
           </div>
         )}
 
+        {section === 'users' && <UsersPanel canEdit={role === 'admin'} onError={setError} />}
+
+        {section === 'settings' && <SettingsPanel canEdit={role === 'admin'} onError={setError} />}
+
         {section === 'vehicles' ? (
           <div>
             {role === 'admin' && (
@@ -350,7 +471,7 @@ export default function App() {
             {rows.length ? <VehicleGrid rows={rows} /> : !loading &&
               <div className="empty-state"><span>▤</span><p>Автомобилей пока нет</p></div>}
           </div>
-        ) : !['dashboard', 'map', 'reports', 'simulator', 'vehicles'].includes(section) && (
+        ) : !['dashboard', 'map', 'reports', 'simulator', 'vehicles', 'users', 'settings'].includes(section) && (
           <div className="panel"><Table rows={rows} /></div>
         )}
       </main>

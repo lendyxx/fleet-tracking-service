@@ -84,7 +84,8 @@ def _track_geozone_events(repo, point, zone):
     previous = [item for item in repo.list("geozone_events")
                 if item["vehicle_id"] == point.vehicle_id]
     last = max(previous, key=lambda e: e["timestamp"], default=None)
-    last_id = last["geozone_id"] if last and last["event"] == "enter" else None
+    last_id = (last["geozone_id"] if last and last["event"] in ("enter", "forbidden_visit")
+               else None)
     if last_id == zone_id:
         return
 
@@ -102,10 +103,12 @@ def _track_geozone_events(repo, point, zone):
         })
 
     if zone_id:
+        event = "forbidden_visit" if zone.forbidden else "enter"
         repo.add("geozone_events", uuid4().hex, {
             "vehicle_id": point.vehicle_id,
             "geozone_id": zone_id,
-            "event": "enter",
+            "event": event,
             "timestamp": point.timestamp.isoformat(),
             "duration_minutes": 0.0,
+            "forbidden": bool(zone.forbidden),
         })
