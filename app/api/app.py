@@ -73,7 +73,28 @@ def create_app(repo, settings=None, verify_token=None, user_admin=None):
         if response.status_code != 200:
             raise HTTPException(status_code=401, detail="Неверный email или пароль")
         payload = response.json()
-        return {"id_token": payload["idToken"], "email": payload["email"]}
+        return {"id_token": payload["idToken"], "refresh_token": payload.get("refreshToken", ""),
+                "email": payload["email"]}
+
+    @app.post("/auth/refresh")
+    def refresh_token(body: dict):
+        api_key = os.getenv("FIREBASE_WEB_API_KEY")
+        if not api_key:
+            raise HTTPException(status_code=500, detail="Не задан FIREBASE_WEB_API_KEY")
+        try:
+            response = httpx.post(
+                "https://securetoken.googleapis.com/v1/token",
+                params={"key": api_key},
+                json={"grant_type": "refresh_token",
+                      "refresh_token": body.get("refresh_token")},
+                timeout=10.0,
+            )
+        except httpx.HTTPError:
+            raise HTTPException(status_code=503, detail="Firebase Auth недоступен")
+        if response.status_code != 200:
+            raise HTTPException(status_code=401, detail="Сессия истекла")
+        payload = response.json()
+        return {"id_token": payload["id_token"], "refresh_token": payload.get("refresh_token", "")}
 
     @app.get("/health")
     def health():

@@ -322,6 +322,12 @@ export default function App() {
       .finally(() => setLoading(false))
   }, [section, authed, active.path, refresh])
 
+  useEffect(() => {
+    const onLogout = () => { setAuthed(false); setRows([]); setEmail('') }
+    window.addEventListener('fleet-logout', onLogout)
+    return () => window.removeEventListener('fleet-logout', onLogout)
+  }, [])
+
   async function doLogin() {
     setBusy(true)
     setError('')
