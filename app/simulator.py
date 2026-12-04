@@ -44,22 +44,22 @@ def generate(count=50, seed=42, start=None, interval_seconds=2, vehicle_id=VEHIC
     return points
 
 
-def send(base_url, points, role="admin", client=None, timeout=5.0):
+def send(base_url, points, role="admin", client=None, timeout=5.0, token=None):
     """Отправляет точки через REST API. Возвращает статистику приёма."""
     owned = client or httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout)
+    headers = {"Authorization": "Bearer " + token} if token else {"X-Role": role}
     stats = {"sent": 0, "accepted": 0, "rejected": [], "errors": []}
 
     known_ids = {p["vehicle_id"] for p in points} - {UNKNOWN_VEHICLE_ID}
     for vehicle_id in sorted(known_ids):
-        response = owned.post("/vehicles", json={"vehicle_id": vehicle_id},
-                              headers={"X-Role": "admin"})
+        response = owned.post("/vehicles", json={"vehicle_id": vehicle_id}, headers=headers)
         if response.status_code >= 500:
             raise RuntimeError("API недоступен: %s" % response.status_code)
 
     for point in points:
         stats["sent"] += 1
         try:
-            response = owned.post("/gps/points", json=point, headers={"X-Role": role})
+            response = owned.post("/gps/points", json=point, headers=headers)
         except httpx.HTTPError as error:
             stats["errors"].append(str(error))
             continue
@@ -83,10 +83,21 @@ def main():
     parser.add_argument("--count", type=int, default=50)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--role", default="admin", choices=("admin", "operator"))
+    parser.add_argument("--email")
+    parser.add_argument("--password")
     args = parser.parse_args()
 
-    points = generate(count=args.count, seed=args.seed)
-    result = send(args.api, points, role=args.role)
+    token = None
+    if args.email and args.password:
+        with httpx.Client(base_url=args.api, timeout=5.0) as auth_client:
+            response = auth_client.post("/auth/login", json={
+                "email": args.email, "password": args.password})
+            response.raise_for_status()
+            token = response.json()["id_token"]
+
+    start = datetime.now(timezone.utc) - timedelta(minutes=30)
+    points = generate(count=args.count, seed=args.seed, start=start)
+    result = send(args.api, points, role=args.role, token=token)
     print("отправлено: %(sent)d, принято: %(accepted)d, отклонено: %(rejected)d"
           % {"sent": result["sent"], "accepted": result["accepted"],
              "rejected": len(result["rejected"])})

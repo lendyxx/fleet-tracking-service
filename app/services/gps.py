@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from app.domain import GeoZone, GpsPoint, InvalidGpsPoint
-from app.rules.geo import zone_containing
+from app.rules.geo import point_in_zone
 from app.rules.speed import check_speed
 from app.validation import parse_timestamp, validate_gps_point
 
@@ -45,7 +45,8 @@ def ingest(repo, settings, raw, now=None):
     )
 
     zones = [_zone_from_dict(item) for item in repo.list("geozones")]
-    zone = zone_containing(point.latitude, point.longitude, zones)
+    matched = [z for z in zones if point_in_zone(point.latitude, point.longitude, z)]
+    zone = next((z for z in matched if z.forbidden), matched[0] if matched else None)
     limit = zone.speed_limit_kmh if zone and zone.speed_limit_kmh else settings.speed_limit_kmh
     violation = check_speed(point, limit, zone.geozone_id if zone else None)
 
