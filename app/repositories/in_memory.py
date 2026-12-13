@@ -24,3 +24,7 @@ class InMemoryRepository:
 
     def delete(self, collection, doc_id):
         self.data.get(collection, {}).pop(doc_id, None)
+
+    def query(self, collection, field, value):
+        return [deepcopy(item) for item in self.data.get(collection, {}).values()
+                if item.get(field) == value]

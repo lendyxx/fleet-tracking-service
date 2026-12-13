@@ -109,4 +109,5 @@ def test_mileage_report_filters_by_vehicle():
     client = TestClient(create_app(repo, verify_token=dev_verifier))
     client.post("/gps/points", json=gps_body(), headers=OPERATOR)
     response = client.get("/reports/mileage?vehicle_id=car-001", headers=OPERATOR)
-    assert response.status_code == 200 and response.json()["vehicle_id"] == "car-001"
+    assert response.status_code == 200
+    assert response.json()[0]["vehicle_id"] == "car-001"

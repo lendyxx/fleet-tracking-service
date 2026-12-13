@@ -3,7 +3,9 @@ import csv
 from io import StringIO
 
 from app.domain import GpsPoint
+from app.rules.idle import find_idle_events
 from app.rules.mileage import mileage_for_period, mileage_km
+from app.settings import Settings
 from app.validation import parse_timestamp
 
 
@@ -25,28 +27,52 @@ def _gps_points(repo):
 
 
 def mileage_report(repo, vehicle_id=None, start=None, end=None, **kwargs):
+    """Пробег считается отдельно по каждой машине и поездке, затем суммируется."""
     vehicle_id, start, end = _filters(vehicle_id, start, end)
-    points = _gps_points(repo)
-    if vehicle_id:
-        points = [p for p in points if p.vehicle_id == vehicle_id]
-    if start or end:
-        return [{"vehicle_id": vehicle_id or "all",
-                 "mileage_km": mileage_for_period(points, start or points[0].timestamp,
-                                                  end or points[-1].timestamp)}] if points else []
     by_vehicle = {}
-    for point in points:
+    for point in _gps_points(repo):
+        if vehicle_id and point.vehicle_id != vehicle_id:
+            continue
         by_vehicle.setdefault(point.vehicle_id, []).append(point)
-    return [{"vehicle_id": key, "mileage_km": mileage_km(items)}
-            for key, items in sorted(by_vehicle.items())]
+
+    rows = []
+    for key, items in sorted(by_vehicle.items()):
+        if start or end:
+            value = mileage_for_period(
+                items, start or items[0].timestamp, end or items[-1].timestamp
+            )
+        else:
+            value = mileage_km(items)
+        rows.append({"vehicle_id": key, "mileage_km": value})
+    return rows
 
 
-def idle_report(repo, vehicle_id=None, start=None, end=None, **kwargs):
+def idle_report(repo, vehicle_id=None, start=None, end=None, settings=None, **kwargs):
+    """Простои считаются по всем точкам машины, а не только по завершённой поездке."""
+    settings = settings or Settings()
     vehicle_id, start, end = _filters(vehicle_id, start, end)
-    rows = repo.list("idle_events")
-    return [{k: v for k, v in row.items() if k != "trip_id"}
-            for row in rows
-            if (not vehicle_id or row["vehicle_id"] == vehicle_id)
-            and _in_period(row["start_time"], start, end)]
+    by_vehicle = {}
+    for point in _gps_points(repo):
+        if vehicle_id and point.vehicle_id != vehicle_id:
+            continue
+        if start and point.timestamp < start:
+            continue
+        if end and point.timestamp > end:
+            continue
+        by_vehicle.setdefault(point.vehicle_id, []).append(point)
+
+    rows = []
+    for key, points in sorted(by_vehicle.items()):
+        for event in find_idle_events(points, settings):
+            rows.append({
+                "vehicle_id": key,
+                "start_time": event.start_time.isoformat(),
+                "end_time": event.end_time.isoformat(),
+                "duration_minutes": event.duration_minutes,
+                "latitude": event.latitude,
+                "longitude": event.longitude,
+            })
+    return rows
 
 
 def speed_violations_report(repo, vehicle_id=None, geozone_id=None,

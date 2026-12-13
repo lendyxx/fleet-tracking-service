@@ -35,3 +35,7 @@ class FirebaseRepository:
 
     def delete(self, collection, doc_id):
         self.db.collection(collection).document(doc_id).delete()
+
+    def query(self, collection, field, value):
+        return [doc.to_dict() for doc in
+                self.db.collection(collection).where(field, "==", value).stream()]

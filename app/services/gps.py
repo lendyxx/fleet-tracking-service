@@ -82,8 +82,7 @@ def ingest(repo, settings, raw, now=None):
 
 def _track_geozone_events(repo, point, zone):
     zone_id = zone.geozone_id if zone else None
-    previous = [item for item in repo.list("geozone_events")
-                if item["vehicle_id"] == point.vehicle_id]
+    previous = repo.query("geozone_events", "vehicle_id", point.vehicle_id)
     last = max(previous, key=lambda e: e["timestamp"], default=None)
     last_id = (last["geozone_id"] if last and last["event"] in ("enter", "forbidden_visit")
                else None)

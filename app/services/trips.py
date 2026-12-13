@@ -14,6 +14,8 @@ def _now(value):
 
 
 def start_trip(repo, vehicle_id, operator_uid, now=None):
+    if repo.get("vehicles", vehicle_id) is None:
+        raise InvalidGpsPoint("Неизвестное транспортное средство: %s" % vehicle_id)
     trip_id = uuid4().hex
     repo.add("trips", trip_id, {
         "trip_id": trip_id,
@@ -46,7 +48,7 @@ def finish_trip(repo, settings, trip_id, now=None):
         raise InvalidGpsPoint("Поездка уже завершена")
 
     end = _now(now)
-    points = [p for p in repo.list("gps_points") if p.get("trip_id") == trip_id]
+    points = repo.query("gps_points", "trip_id", trip_id)
     typed = [GpsPoint(
         vehicle_id=p["vehicle_id"], latitude=p["latitude"], longitude=p["longitude"],
         speed_kmh=p["speed_kmh"], timestamp=parse_timestamp(p["timestamp"]),

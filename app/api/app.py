@@ -9,11 +9,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.deps import User
 from app.integration import onec
 from app.domain import InvalidGpsPoint
-from app.rules.mileage import mileage_for_period, mileage_km
 from app.services import gps, reports, settings_service, trips
 from app.services.admin import InMemoryUserAdmin
 from app.settings import Settings
-from app.validation import parse_timestamp
+from app.validation import validate_geozone
 
 
 EXCHANGE_DIR = Path(__file__).resolve().parents[2] / "exchange"
@@ -139,17 +138,25 @@ def create_app(repo, settings=None, verify_token=None, user_admin=None):
     def create_geozone(body: dict, user: User = Depends(current_user)):
         require(user, "admin")
         zone_id = body.get("geozone_id")
-        if not zone_id or body.get("type") not in ("circle", "polygon"):
-            raise HTTPException(status_code=422, detail="Некорректная геозона")
+        if not zone_id:
+            raise HTTPException(status_code=422, detail="Не хватает geozone_id")
+        ok, reason = validate_geozone(body)
+        if not ok:
+            raise HTTPException(status_code=422, detail=reason)
         repo.add("geozones", zone_id, body)
         return repo.get("geozones", zone_id)
 
     @app.put("/geozones/{zone_id}")
     def update_geozone(zone_id: str, body: dict, user: User = Depends(current_user)):
         require(user, "admin")
-        if repo.get("geozones", zone_id) is None:
+        current = repo.get("geozones", zone_id)
+        if current is None:
             raise HTTPException(status_code=404, detail="Геозона не найдена")
-        repo.add("geozones", zone_id, {**body, "geozone_id": zone_id})
+        merged = {**current, **body, "geozone_id": zone_id}
+        ok, reason = validate_geozone(merged)
+        if not ok:
+            raise HTTPException(status_code=422, detail=reason)
+        repo.add("geozones", zone_id, merged)
         return repo.get("geozones", zone_id)
 
     @app.delete("/geozones/{zone_id}", status_code=204)
@@ -182,7 +189,10 @@ def create_app(repo, settings=None, verify_token=None, user_admin=None):
         vehicle_id = body.get("vehicle_id")
         if not vehicle_id:
             raise HTTPException(status_code=422, detail="Не хватает vehicle_id")
-        return {"trip_id": trips.start_trip(repo, vehicle_id, user.uid)}
+        try:
+            return {"trip_id": trips.start_trip(repo, vehicle_id, user.uid)}
+        except InvalidGpsPoint as error:
+            raise HTTPException(status_code=422, detail=str(error))
 
     @app.post("/trips/{trip_id}/arrive")
     def arrive(trip_id: str, user: User = Depends(current_user)):
@@ -200,26 +210,11 @@ def create_app(repo, settings=None, verify_token=None, user_admin=None):
         except InvalidGpsPoint as error:
             raise HTTPException(status_code=422, detail=str(error))
 
-    def as_points(items):
-        from app.domain import GpsPoint
-        return [GpsPoint(
-            vehicle_id=p["vehicle_id"], latitude=p["latitude"], longitude=p["longitude"],
-            speed_kmh=p["speed_kmh"], timestamp=parse_timestamp(p["timestamp"]),
-        ) for p in items]
-
     @app.get("/reports/mileage")
     def report_mileage(vehicle_id: str = None, start: str = None, end: str = None,
                        user: User = Depends(current_user)):
         require(user, "admin", "operator")
-        items = repo.list("gps_points")
-        if vehicle_id:
-            items = [p for p in items if p["vehicle_id"] == vehicle_id]
-        points = as_points(items)
-        if start and end:
-            total = mileage_for_period(points, parse_timestamp(start), parse_timestamp(end))
-        else:
-            total = mileage_km(points)
-        return {"vehicle_id": vehicle_id, "mileage_km": total}
+        return reports.mileage_report(repo, vehicle_id, start, end)
 
     def report_params(vehicle_id, geozone_id, start, end):
         return {"vehicle_id": vehicle_id, "geozone_id": geozone_id,
@@ -234,7 +229,10 @@ def create_app(repo, settings=None, verify_token=None, user_admin=None):
     def report_idle(vehicle_id: str = None, start: str = None, end: str = None,
                     user: User = Depends(current_user)):
         require(user, "admin", "operator")
-        return reports.idle_report(repo, **report_params(vehicle_id, None, start, end))
+        return reports.idle_report(
+            repo, settings=settings_service.effective_settings(repo, settings),
+            **report_params(vehicle_id, None, start, end)
+        )
 
     @app.get("/reports/speed-violations")
     def report_violations(vehicle_id: str = None, geozone_id: str = None,
