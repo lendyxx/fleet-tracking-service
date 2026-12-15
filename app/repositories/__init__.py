@@ -1,4 +1,6 @@
 """Слой хранения: приложение работает с этим интерфейсом, не с драйвером."""
+from __future__ import annotations
+
 from typing import Protocol
 
 

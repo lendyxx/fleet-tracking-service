@@ -108,3 +108,37 @@ def test_repository_query_filters_without_full_scan():
     repo.add("gps_points", "p1", {"vehicle_id": "car-001", "trip_id": "t1"})
     repo.add("gps_points", "p2", {"vehicle_id": "car-002", "trip_id": "t2"})
     assert [p["vehicle_id"] for p in repo.query("gps_points", "trip_id", "t1")] == ["car-001"]
+
+
+def test_summary_mileage_matches_mileage_report():
+    repo = InMemoryRepository()
+    for vehicle, lon in (('car-001', 37.61), ('car-002', 38.61)):
+        for minute in range(3):
+            repo.add("gps_points", "%s-%s" % (vehicle, minute), {
+                "vehicle_id": vehicle, "latitude": 55.75, "longitude": lon,
+                "speed_kmh": 0, "timestamp": (BASE + timedelta(minutes=minute)).isoformat(),
+            })
+    summary = reports.fleet_summary(repo)[0]
+    expected = round(sum(row["mileage_km"] for row in reports.mileage_report(repo)), 3)
+    assert summary["mileage_km"] == expected == 0
+
+
+def test_summary_idle_matches_idle_report():
+    repo = InMemoryRepository()
+    for minute in range(12):
+        repo.add("gps_points", "p%s" % minute, {
+            "vehicle_id": "car-001", "latitude": 55.75, "longitude": 37.61,
+            "speed_kmh": 0, "timestamp": (BASE + timedelta(minutes=minute)).isoformat(),
+        })
+    summary = reports.fleet_summary(repo)[0]
+    assert summary["idle_events"] == len(reports.idle_report(repo)) == 1
+
+
+def test_geozone_with_text_speed_limit_rejected():
+    client, repo = client_with_cars()
+    bad = {"geozone_id": "z1", "name": "Плохой лимит", "type": "circle",
+           "center": [55.75, 37.61], "radius_m": 1000, "speed_limit_kmh": "fast"}
+    response = client.post("/geozones", json=bad, headers=ADMIN)
+    assert response.status_code == 422
+    assert "скорост" in response.json()["detail"].lower()
+    assert repo.list("geozones") == []

@@ -21,7 +21,7 @@ REST API на Python/FastAPI, хранилище Firebase Firestore, GPS-сим�
 
 1. Склонируйте репозиторий (или откройте существующую папку):
    ```
-   git clone https://gitlab.com/n.gurov123/fleet-tracking-service.git
+   git clone https://github.com/lendyxx/fleet-tracking-service.git
    cd fleet-tracking-service
    ```
 2. Положите сервисный ключ Firebase в корень проекта под именем `service-account.json`.
@@ -106,7 +106,7 @@ $env:RUN_FIRESTORE_TESTS=1; $env:FIRESTORE_EMULATOR_HOST='localhost:8080'
 python -m pytest -q
 ```
 
-Pipeline GitLab требует верификации аккаунта, поэтому те же проверки запускаются локально — это допустимо по методичке 7. Файл `.gitlab-ci.yml` оставлен без изменений.
+Те же проверки (flake8 и pytest на Python 3.12) выполняет GitHub Actions: `.github/workflows/ci.yml`. Результат виден во вкладке **Actions** в репозитории.
 
 ---
 
@@ -155,5 +155,5 @@ python -m app.simulator --api http://localhost:8000 --count 50 --seed 42 --email
 | `tests/` | автотесты ядра, адаптеров и интеграции |
 | `docs/` | архитектура, схема БД, решения, защита |
 | `exchange/` | образцы и файлы обмена с 1С |
-| `.gitlab/`, `.vscode/` | шаблоны GitLab и задачи VS Code |
+| `.github/`, `.vscode/` | проверки GitHub Actions и задачи VS Code |
 | `start_demo.bat` | запуск всего стенда одной командой |

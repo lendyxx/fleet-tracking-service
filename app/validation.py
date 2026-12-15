@@ -102,6 +102,13 @@ def validate_geozone(body):
             errors.append("Полигон должен содержать не менее трёх вершин")
         elif not all(_valid_pair(v) for v in vertices):
             errors.append("Некорректные координаты вершин полигона")
+    limit = body.get("speed_limit_kmh")
+    if limit not in (None, ""):
+        try:
+            if not math.isfinite(float(limit)) or float(limit) <= 0:
+                errors.append("Лимит скорости должен быть положительным числом")
+        except (TypeError, ValueError):
+            errors.append("Лимит скорости должен быть числом")
     if errors:
         return False, "; ".join(errors)
     return True, None

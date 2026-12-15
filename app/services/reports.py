@@ -121,10 +121,10 @@ def fleet_summary(repo, **kwargs):
         "gps_points": len(points),
         "rejected_points": len(repo.list("rejected_gps_points")),
         "trips": len(repo.list("trips")),
-        "idle_events": len(repo.list("idle_events")),
+        "idle_events": len(idle_report(repo)),
         "speed_violations": len(repo.list("speed_violations")),
         "geozone_events": len(repo.list("geozone_events")),
-        "mileage_km": mileage_km(_gps_points(repo)),
+        "mileage_km": round(sum(row["mileage_km"] for row in mileage_report(repo)), 3),
     }]
 
 
